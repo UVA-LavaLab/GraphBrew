@@ -363,7 +363,10 @@ The `lib/` folder is organised into five sub-packages. All public names are re-e
 
 ### Key: `compute_weights_from_results()`
 
-The primary training function: multi-restart perceptrons (5×800 epochs, z-score normalized, L2 regularized) → variant-level weight saving → regret-aware grid search for benchmark multipliers → stages to `type_0.json` (merged into `adaptive_models.json` by `export_unified_models()`). See [[AdaptiveOrder-ML]] for details.
+The primary training function uses multi-restart perceptrons (5×800 epochs,
+z-score normalization, and L2 regularization), variant-level weight saving,
+and regret-aware grid search for benchmark multipliers. Current type weights
+are written directly to `type_0.json`. See [[AdaptiveOrder-ML]] for details.
 
 ---
 

@@ -250,9 +250,3 @@ def size_for_graph(nnz: int) -> Optional[str]:
         if lo <= nnz < hi:
             return sc
     return None
-
-
-# ── backward-compatible aliases ───────────────────────────────────────────
-TIER_BOUNDS = SIZE_BOUNDS  # deprecated alias
-discover_all_tiers = discover_all_sizes  # deprecated alias
-tier_for_graph = size_for_graph  # deprecated alias

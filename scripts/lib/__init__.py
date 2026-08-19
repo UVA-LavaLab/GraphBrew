@@ -249,7 +249,6 @@ from .pipeline.reorder import (
     expand_algorithms_with_variants,
     load_label_maps_index,
     get_label_map_path,
-    get_algorithm_name_with_variant,
 )
 
 # =============================================================================
@@ -291,7 +290,6 @@ from .ml.weights import (
     list_known_types,
     get_type_summary,
     initialize_default_weights,
-    update_zero_weights,
     CLUSTER_DISTANCE_THRESHOLD,
 )
 

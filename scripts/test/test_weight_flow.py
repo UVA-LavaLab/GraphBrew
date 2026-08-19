@@ -2,12 +2,8 @@
 """
 Test Weight Flow - Verify weights are generated and read from correct locations.
 
-This test verifies:
-1. Python stages weights to results/models/perceptron/ (legacy staging dir)
-2. export_unified_models() merges into results/data/adaptive_models.json
-3. C++ loads from adaptive_models.json or trains at runtime from benchmarks.json
-4. Weight files are valid JSON with required fields (bias, w_modularity, etc.)
-5. Directory structure and constants are consistent
+This test verifies current weight training inputs, JSON fields, naming, and
+directory ownership. C++ trains from the benchmark/property stores at runtime.
 
 Usage:
     pytest scripts/test/test_weight_flow.py -v
@@ -133,11 +129,9 @@ def test_path_constants(results: ResultsTracker):
 def test_directory_structure(results: ResultsTracker):
     """Test that models/ directory is created on demand and weights work.
 
-    models/ is a temporary build directory — NOT created by ensure_directories().
-    It is created on demand by weights.py during training,
-    and cleaned up after export_unified_models() merges everything into
-    results/data/adaptive_models.json.  The fixture creates a tmp version
-    for testing.
+    models/ is not created by ensure_directories(); weights.py creates it on
+    demand during training. The fixture creates a temporary version for
+    testing.
     """
     import scripts.lib.core.utils as utils_mod
 
@@ -621,12 +615,6 @@ class TestCanonicalAlgoKey:
                 continue
             key = canonical_algo_key(algo_id)
             assert key in all_names, f"canonical_algo_key({algo_id}) = {key!r} not in SSOT list"
-
-    def test_matches_get_algorithm_name_with_variant(self):
-        """canonical_algo_key() and get_algorithm_name_with_variant() must agree."""
-        from scripts.lib.pipeline.reorder import get_algorithm_name_with_variant
-        for algo_id in ALGORITHMS:
-            assert canonical_algo_key(algo_id) == get_algorithm_name_with_variant(algo_id)
 
     def test_algo_converter_opt_non_variant(self):
         """Non-variant algorithms produce bare ID strings."""
@@ -1251,13 +1239,6 @@ class TestDBTraining:
         for fam, wv in leaf["weights"].items():
             assert isinstance(wv, list), f"Weights for {fam} must be a list"
             assert len(wv) == 25, f"Weights for {fam} must have 25 elements (24 features + bias)"
-
-    def test_export_unified_models_deprecated(self):
-        """export_unified_models should be marked as deprecated."""
-        from scripts.lib.core.datastore import export_unified_models
-        assert export_unified_models.__doc__ is not None
-        assert "DEPRECATED" in export_unified_models.__doc__
-
 
 def main():
     """Run all tests."""

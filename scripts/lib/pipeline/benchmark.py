@@ -32,7 +32,6 @@ from ..core.utils import (
     ENABLE_RUN_LOGGING, canonical_algo_key, algo_converter_opt,
     ELIGIBLE_ALGORITHMS, GRAPHS_DIR, RESULTS_DIR, TIMEOUT_BENCHMARK,
 )
-from .reorder import get_algorithm_name_with_variant  # deprecated; kept for compat
 from ..ml.features import update_graph_properties, save_graph_properties_cache
 
 
@@ -498,7 +497,7 @@ def run_benchmarks_multi_graph(
             
             for algo_id in algorithms:
                 # Always include variant in name for algorithms that have variants
-                algo_name = get_algorithm_name_with_variant(algo_id)
+                algo_name = canonical_algo_key(algo_id)
                 
                 # Resume: skip runs already in the database
                 if (graph_name, bench, algo_name) in skip_existing:
@@ -539,7 +538,7 @@ def run_benchmarks_multi_graph(
                         and algo_id not in (0, 1)):
                     # algo_name already includes the variant suffix for
                     # variant algorithms (e.g. "RABBITORDER_csr") thanks
-                    # to get_algorithm_name_with_variant().
+                    # to canonical_algo_key().
                     mappings_dir = os.path.join(
                         os.path.dirname(os.path.dirname(os.path.dirname(graph_path))),
                         'mappings', graph_name,

@@ -645,10 +645,7 @@ class BenchmarkResult:
 def ensure_directories() -> None:
     """Create all required directories if they don't exist.
 
-    Note: MODELS_DIR is intentionally omitted — it is a temporary build
-    directory created on demand by weights.py during training, and cleaned
-    up after export_unified_models() merges everything into
-    results/data/adaptive_models.json.
+    MODELS_DIR is created on demand by the weight-training owner.
     """
     for directory in [RESULTS_DIR, GRAPHS_DIR, DATA_DIR]:
         directory.mkdir(parents=True, exist_ok=True)

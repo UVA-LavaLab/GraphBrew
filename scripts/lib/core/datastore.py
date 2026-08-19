@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Any, Tuple
 from collections import defaultdict
 
-from .utils import DATA_DIR, RESULTS_DIR, Logger, DISPLAY_TO_CANONICAL, VARIANT_PREFIXES
+from .utils import DATA_DIR, Logger, DISPLAY_TO_CANONICAL, VARIANT_PREFIXES
 
 log = Logger()
 
@@ -332,10 +332,6 @@ class GraphPropsStore:
 # Module-level convenience functions
 # =============================================================================
 
-# DEPRECATED: C++ now trains models from DB at runtime (train_all_models).
-# adaptive_models.json is no longer the mechanism for model delivery.
-ADAPTIVE_MODELS_FILE = DATA_DIR / "adaptive_models.json"
-
 _benchmark_store: Optional[BenchmarkStore] = None
 _props_store: Optional[GraphPropsStore] = None
 
@@ -357,78 +353,6 @@ def get_props_store() -> GraphPropsStore:
 
 
 # =============================================================================
-# Unified Model Export: single adaptive_models.json
-# DEPRECATED: C++ now trains models from raw DB data at runtime.
-# This function is retained only for legacy compatibility.
-# =============================================================================
-
-def export_unified_models(out_path: Optional[Path] = None) -> Path:
-    """
-    DEPRECATED: C++ now trains perceptron, DT, and hybrid models from
-    benchmarks.json + graph_properties.json at load time.  This function
-    is a no-op stub retained for backward compatibility.
-    """
-    import warnings
-    warnings.warn(
-        "export_unified_models() is deprecated: C++ trains models at runtime.",
-        DeprecationWarning, stacklevel=2,
-    )
-    out_path = Path(out_path) if out_path else ADAPTIVE_MODELS_FILE
-    return out_path
-
-
-# =============================================================================
-# Migration: import old scattered files into the centralized store
-# =============================================================================
-
-def migrate_legacy_files(results_dir: str = None, dry_run: bool = False) -> Dict[str, Any]:
-    """
-    Import all legacy benchmark_*.json files into the centralized store.
-
-    Args:
-        results_dir: Directory containing old benchmark files (default: results/)
-        dry_run: If True, report what would happen without writing.
-
-    Returns:
-        Migration summary dict.
-    """
-    results_dir = Path(results_dir) if results_dir else RESULTS_DIR
-    store = BenchmarkStore()
-
-    old_count = len(store)
-    files_imported = []
-
-    for f in sorted(results_dir.glob("benchmark_*.json")):
-        # Skip the new centralized file
-        if f.parent == DATA_DIR:
-            continue
-        try:
-            with open(f) as fh:
-                data = json.load(fh)
-            if isinstance(data, list) and data:
-                store.append(data, save=False)
-                files_imported.append(f.name)
-        except Exception as e:
-            log.warning(f"Skipping {f.name}: {e}")
-
-    new_count = len(store)
-
-    summary = {
-        'files_imported': files_imported,
-        'records_before': old_count,
-        'records_after': new_count,
-        'records_added': new_count - old_count,
-    }
-
-    if not dry_run:
-        store.save()
-        log.info(f"Migration: {old_count} → {new_count} records "
-                 f"({new_count - old_count} new from {len(files_imported)} files)")
-
-    return summary
-
-
-# =============================================================================
 # CLI
 # =============================================================================
 
@@ -437,26 +361,11 @@ def main():
     import argparse
     parser = argparse.ArgumentParser(description="GraphBrew Data Store")
     parser.add_argument('--stats', action='store_true', help="Show database statistics")
-    parser.add_argument('--migrate', action='store_true',
-                        help="Import legacy benchmark_*.json files into centralized store")
-    parser.add_argument('--dry-run', action='store_true',
-                        help="Show what migration would do without writing")
     parser.add_argument('--ingest', type=str,
                         help="Ingest a specific JSON file into the store")
     parser.add_argument('--export', type=str,
                         help="Export store to a specific file path")
-    parser.add_argument('--export-models', action='store_true',
-                        help="Merge all trained models into results/data/adaptive_models.json")
     args = parser.parse_args()
-
-    if args.migrate or args.dry_run:
-        summary = migrate_legacy_files(dry_run=args.dry_run)
-        print(f"Files: {len(summary['files_imported'])}")
-        for f in summary['files_imported']:
-            print(f"  {f}")
-        print(f"Records: {summary['records_before']} → {summary['records_after']} "
-              f"(+{summary['records_added']})")
-        return
 
     if args.ingest:
         store = BenchmarkStore()
@@ -469,16 +378,6 @@ def main():
         with open(args.export, 'w') as f:
             json.dump(store.to_list(), f, indent=2)
         print(f"Exported {len(store)} records to {args.export}")
-        return
-
-    if args.export_models:
-        import warnings
-        warnings.warn(
-            "--export-models is deprecated: C++ now trains models from "
-            "raw DB data at runtime (no adaptive_models.json needed).",
-            DeprecationWarning, stacklevel=2)
-        path = export_unified_models()
-        print(f"Exported unified models to {path}")
         return
 
     # Default: show stats

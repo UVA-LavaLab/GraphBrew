@@ -246,7 +246,7 @@ from scripts.lib.ml.training import (
     train_adaptive_weights_large_scale,
     initialize_enhanced_weights,
 )
-from scripts.lib.ml.weights import compute_weights_from_results, update_zero_weights
+from scripts.lib.ml.weights import compute_weights_from_results
 from scripts.lib.analysis.metrics import compute_amortization, format_amortization_table
 from scripts.lib.core.graph_data import set_session_id
 from scripts.lib.core.datastore import get_benchmark_store, get_props_store
