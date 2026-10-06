@@ -394,7 +394,10 @@ void BenchmarkKernel(const CLApp &cli, const GraphT_ &g, GraphFunc kernel,
             trial_timer.Stop();
             PrintTime("Verification Time", trial_timer.Seconds());
             if (!passed)
+            {
+                PrintStructuredVerificationResult(false);
                 FailBenchmarkVerification();
+            }
         }
     }
     if (verified_trials > 0)
@@ -507,7 +510,10 @@ void BenchmarkKernel(const CLApp &cli, const GraphT_ &g, GraphFunc kernel,
             PrintTime("Verification Time", trial_timer.Seconds());
             tr.verified = passed;
             if (!passed)
+            {
+                PrintStructuredVerificationResult(false);
                 FailBenchmarkVerification(benchmark_name);
+            }
         }
 
         trial_results.push_back(std::move(tr));
