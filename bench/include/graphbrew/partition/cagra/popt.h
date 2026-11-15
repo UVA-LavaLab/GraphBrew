@@ -34,6 +34,8 @@
 #include <iostream>
 #include <parallel/algorithm>
 #include <set>
+#include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include <graph.h>
@@ -296,6 +298,44 @@ graphSlicer(const CSRGraph<NodeID_, DestID_, invert> &g,
 // CAGRA PARTITIONING (CSR-segmenting based partitioning)
 // ============================================================================
 
+// The source interval of partition `ordinal` of `p_num`: N/p_num vertices
+// each, the first N%p_num partitions one more. The only partition rule.
+template <typename NodeID_>
+std::pair<NodeID_, NodeID_> CagraPartitionBounds(NodeID_ total_nodes, int p_num, int ordinal)
+{
+    if (p_num <= 0)
+    {
+        throw std::invalid_argument(
+            "Number of partitions must be greater than 0");
+    }
+    if (ordinal < 0 || ordinal >= p_num)
+    {
+        throw std::invalid_argument("Cagra partition ordinal out of range");
+    }
+    const NodeID_ nodes_per_partition = total_nodes / p_num;
+    const NodeID_ remaining_nodes = total_nodes % p_num;
+    const NodeID_ before = static_cast<NodeID_>(ordinal);
+    const NodeID_ startID = before * nodes_per_partition + std::min(before, remaining_nodes);
+    const NodeID_ stopID = startID + nodes_per_partition + (before < remaining_nodes ? 1 : 0);
+    return {startID, stopID};
+}
+
+/**
+ * @brief One Cagra partition, materialized alone
+ *
+ * The same slice MakeCagraPartitionedGraph returns at index `ordinal`, so a
+ * caller can hold one full-N partition at a time (convert it, release it,
+ * then ask for the next) instead of all p_n x p_m at once.
+ */
+template <typename NodeID_, typename DestID_, bool invert>
+CSRGraph<NodeID_, DestID_, invert>
+MakeCagraPartition(const CSRGraph<NodeID_, DestID_, invert> &g,
+                   int p_n, int p_m, int ordinal, bool outDegree = false)
+{
+    const auto bounds = CagraPartitionBounds<NodeID_>(g.num_nodes(), p_n * p_m, ordinal);
+    return graphSlicer<NodeID_, DestID_, invert>(g, bounds.first, bounds.second, outDegree);
+}
+
 /**
  * @brief Partition a graph using Cagra/GraphIT style CSR-segmenting
  * 
@@ -325,24 +365,10 @@ MakeCagraPartitionedGraph(const CSRGraph<NodeID_, DestID_, invert> &g,
             "Number of partitions must be greater than 0");
     }
     
-    // Determine the number of nodes in each partition
-    NodeID_ total_nodes = g.num_nodes();
-    NodeID_ nodes_per_partition = total_nodes / p_num;
-    NodeID_ remaining_nodes = total_nodes % p_num;
-
-    NodeID_ startID = 0;
     for (int i = 0; i < p_num; ++i)
     {
-        NodeID_ stopID = startID + nodes_per_partition;
-        if (i < remaining_nodes)
-        {
-            stopID += 1; // Distribute remaining nodes
-        }
-        // Create a partition using graphSlicer
-        CSRGraph<NodeID_, DestID_, invert> partition =
-            graphSlicer<NodeID_, DestID_, invert>(g, startID, stopID, outDegree);
-        partitions.emplace_back(std::move(partition));
-        startID = stopID;
+        partitions.emplace_back(
+            MakeCagraPartition<NodeID_, DestID_, invert>(g, p_n, p_m, i, outDegree));
     }
 
     return partitions;
