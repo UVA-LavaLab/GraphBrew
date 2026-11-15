@@ -30,11 +30,13 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <parallel/algorithm>
 #include <set>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -334,6 +336,162 @@ MakeCagraPartition(const CSRGraph<NodeID_, DestID_, invert> &g,
 {
     const auto bounds = CagraPartitionBounds<NodeID_>(g.num_nodes(), p_n * p_m, ordinal);
     return graphSlicer<NodeID_, DestID_, invert>(g, bounds.first, bounds.second, outDegree);
+}
+
+/**
+ * @brief One explicit source range [startID, stopID), sliced alone
+ *
+ * The same graphSlicer as every Cagra partition, for callers that hold a
+ * precomputed set of ranges (CagraEdgeBalancedBounds) and materialize one
+ * partition at a time.
+ */
+template <typename NodeID_, typename DestID_, bool invert>
+CSRGraph<NodeID_, DestID_, invert>
+MakeCagraPartitionRange(const CSRGraph<NodeID_, DestID_, invert> &g,
+                        NodeID_ startID, NodeID_ stopID, bool outDegree = false)
+{
+    if (startID < 0 || stopID <= startID || stopID > g.num_nodes())
+    {
+        throw std::invalid_argument("Cagra partition range is empty or outside the graph");
+    }
+    return graphSlicer<NodeID_, DestID_, invert>(g, startID, stopID, outDegree);
+}
+
+/**
+ * @brief Edge-balanced contiguous source ranges within a vertex window
+ *
+ * Each source vertex v weighs the arcs it contributes to a slice in the
+ * slicer's own filter direction: out_degree(v) for pull slices
+ * (outDegree=false), in_degree(v) for push slices of a directed graph, its
+ * degree for an undirected graph. Returns exactly p_num contiguous non-empty
+ * ranges covering 0..N-1 once whose heaviest range is the least possible
+ * subject to every range holding at most `window` vertices. The cut is the
+ * least bottleneck B (binary search; a greedy cover is feasible at B) and the
+ * greedy cover at that B; while it has fewer than p_num ranges, the range
+ * with the most vertices (lowest index on a tie) is split at its middle,
+ * which raises neither its weight nor its size. p_num is never changed:
+ * when no p_num ranges fit the window, the call refuses and names the least
+ * feasible count.
+ */
+template <typename NodeID_, typename DestID_, bool invert>
+std::vector<std::pair<NodeID_, NodeID_>>
+CagraEdgeBalancedBounds(const CSRGraph<NodeID_, DestID_, invert> &g,
+                        int p_num, bool outDegree, std::size_t window)
+{
+    const std::size_t n = static_cast<std::size_t>(g.num_nodes());
+    if (p_num <= 0)
+    {
+        throw std::invalid_argument("Number of partitions must be greater than 0");
+    }
+    const std::size_t parts = static_cast<std::size_t>(p_num);
+    if (window == 0)
+    {
+        throw std::invalid_argument("Cagra edge-balanced window must hold at least one vertex");
+    }
+    if (parts > n)
+    {
+        throw std::invalid_argument(
+            "Cagra edge-balanced: S=" + std::to_string(parts) +
+            " exceeds the graph's " + std::to_string(n) + " vertices");
+    }
+    const std::size_t least = (n + window - 1) / window;
+    if (least > parts)
+    {
+        throw std::invalid_argument(
+            "Cagra edge-balanced: S=" + std::to_string(parts) +
+            " ranges cannot keep every range within the window of " +
+            std::to_string(window) + " vertices; the least feasible S is " +
+            std::to_string(least));
+    }
+    std::vector<std::uint64_t> prefix(n + 1, 0);
+    std::uint64_t heaviest = 0;
+    for (std::size_t v = 0; v < n; ++v)
+    {
+        const NodeID_ vertex = static_cast<NodeID_>(v);
+        const std::int64_t degree = !g.directed() || !outDegree
+            ? g.out_degree(vertex) : g.in_degree(vertex);
+        const std::uint64_t weight = static_cast<std::uint64_t>(degree);
+        heaviest = std::max(heaviest, weight);
+        prefix[v + 1] = prefix[v] + weight;
+    }
+    // Greedy cover with every range's weight <= cap and size <= window: the
+    // fewest ranges any such cover needs; 0 when one vertex exceeds cap.
+    const auto cover = [&](std::uint64_t cap, std::vector<std::size_t> *cuts) {
+        std::size_t ranges = 0;
+        std::size_t start = 0;
+        if (cuts) cuts->assign(1, 0);
+        while (start < n)
+        {
+            const std::size_t last = std::min(n, start + window);
+            const auto limit = prefix[start] + cap;
+            const std::size_t stop = static_cast<std::size_t>(
+                std::upper_bound(prefix.begin() + start + 1, prefix.begin() + last + 1, limit) -
+                prefix.begin()) - 1;
+            if (stop <= start) return std::size_t{0};
+            ++ranges;
+            if (cuts) cuts->push_back(stop);
+            start = stop;
+        }
+        return ranges;
+    };
+    const std::uint64_t total = prefix[n];
+    std::uint64_t lo = std::max<std::uint64_t>(heaviest, (total + parts - 1) / parts);
+    std::uint64_t hi = std::max(lo, total);
+    while (lo < hi)
+    {
+        const std::uint64_t mid = lo + (hi - lo) / 2;
+        const std::size_t ranges = cover(mid, nullptr);
+        if (ranges != 0 && ranges <= parts) hi = mid; else lo = mid + 1;
+    }
+    std::vector<std::size_t> cuts;
+    const std::size_t ranges = cover(lo, &cuts);
+    if (ranges == 0 || ranges > parts)
+    {
+        throw std::logic_error("Cagra edge-balanced cover failed at its own bottleneck");
+    }
+    while (cuts.size() - 1 < parts)
+    {
+        std::size_t widest = 0;
+        for (std::size_t r = 1; r + 1 < cuts.size(); ++r)
+            if (cuts[r + 1] - cuts[r] > cuts[widest + 1] - cuts[widest]) widest = r;
+        const std::size_t width = cuts[widest + 1] - cuts[widest];
+        if (width < 2)
+        {
+            throw std::logic_error("Cagra edge-balanced cover cannot reach S non-empty ranges");
+        }
+        cuts.insert(cuts.begin() + static_cast<std::ptrdiff_t>(widest) + 1,
+                    cuts[widest] + width / 2);
+    }
+    std::vector<std::pair<NodeID_, NodeID_>> bounds;
+    bounds.reserve(parts);
+    for (std::size_t r = 0; r < parts; ++r)
+    {
+        bounds.emplace_back(static_cast<NodeID_>(cuts[r]), static_cast<NodeID_>(cuts[r + 1]));
+    }
+    return bounds;
+}
+
+/**
+ * @brief Edge-balanced Cagra partitions (GraphBrew partition type 2)
+ *
+ * MakeCagraPartitionedGraph's sibling: the same slicer over the ranges of
+ * CagraEdgeBalancedBounds. GraphBrew itself has no vertex window, so its own
+ * driver passes window = N; callers with a window call the two functions.
+ */
+template <typename NodeID_, typename DestID_, bool invert>
+std::vector<CSRGraph<NodeID_, DestID_, invert>>
+MakeCagraEdgeBalancedPartitionedGraph(const CSRGraph<NodeID_, DestID_, invert> &g,
+                                      int p_n = 1, int p_m = 1, bool outDegree = false)
+{
+    const auto bounds = CagraEdgeBalancedBounds(
+        g, p_n * p_m, outDegree, static_cast<std::size_t>(std::max<std::int64_t>(g.num_nodes(), 1)));
+    std::vector<CSRGraph<NodeID_, DestID_, invert>> partitions;
+    for (const auto &range : bounds)
+    {
+        partitions.emplace_back(
+            MakeCagraPartitionRange<NodeID_, DestID_, invert>(g, range.first, range.second, outDegree));
+    }
+    return partitions;
 }
 
 /**

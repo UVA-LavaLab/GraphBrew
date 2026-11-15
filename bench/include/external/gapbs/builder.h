@@ -759,6 +759,10 @@ public:
             partitions = ::MakeCagraPartitionedGraph<NodeID_, DestID_, invert>(
                 g, p_n, p_m, cli_.use_out_degree());
             break;
+        case 2: // <2:Cagra edge-balanced>
+            partitions = ::MakeCagraEdgeBalancedPartitionedGraph<NodeID_, DestID_, invert>(
+                g, p_n, p_m, cli_.use_out_degree());
+            break;
         case 1: // <1:TRUST>
             {
                 // Use standalone TrustPartitioner from partition/trust.h
