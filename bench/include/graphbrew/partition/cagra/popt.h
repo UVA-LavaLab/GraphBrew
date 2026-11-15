@@ -44,6 +44,21 @@
 // GRAPH SLICING (CSR-Segmenting from Cagra paper)
 // ============================================================================
 
+// The arc stored in its source's row: the same edge object, pointing at the
+// row that listed it. A weighted arc keeps its weight.
+template <typename NodeID_>
+inline NodeID_ cagraInverseArc(NodeID_ /*arc*/, NodeID_ row)
+{
+    return row;
+}
+
+template <typename NodeID_, typename WeightT_>
+inline NodeWeight<NodeID_, WeightT_>
+cagraInverseArc(const NodeWeight<NodeID_, WeightT_> &arc, NodeID_ row)
+{
+    return NodeWeight<NodeID_, WeightT_>(row, arc.w);
+}
+
 /**
  * @brief Slice a graph to create a partition within a vertex range
  * 
@@ -57,7 +72,8 @@
  * @param startID Start of vertex range (inclusive)
  * @param stopID End of vertex range (exclusive)
  * @param outDegree If true, filter out-edges; else filter in-edges
- * @param modifyBothDestlists If true, build both CSR and CSC
+ * @param modifyBothDestlists If true, build both CSR and CSC. A pull slice
+ *        without it still has both: OUT is the inverse of its selected arcs.
  * @return Sliced graph partition
  * 
  * @note Pull implementations should use outDegree=false
@@ -179,6 +195,39 @@ graphSlicer(const CSRGraph<NodeID_, DestID_, invert> &g,
                     {
                         inv_neighs[write_pos++] = v;
                     }
+                }
+            }
+        }
+
+        // Step IV: a pull partition without both lists keeps its selected
+        // arcs in IN storage. Its OUT storage is their exact inverse (the
+        // same arcs, by source, ascending destination), never the whole
+        // original OUT list, so the directed constructor has real arrays.
+        if (!outDegree && !modifyBothDestlists)
+        {
+            const SGOffset selected = offsets[g.num_nodes()];
+            pvector<SGOffset> inv_offsets(g.num_nodes() + 1, 0);
+            for (SGOffset e = 0; e < selected; ++e)
+            {
+                ++inv_offsets[static_cast<NodeID_>(neighs[e]) + 1];
+            }
+            for (NodeID_ n = 0; n < g.num_nodes(); ++n)
+            {
+                inv_offsets[n + 1] += inv_offsets[n];
+            }
+            inv_neighs = new DestID_[selected];
+            inv_index = CSRGraph<NodeID_, DestID_>::GenIndex(inv_offsets, inv_neighs);
+            pvector<SGOffset> cursor(g.num_nodes());
+            for (NodeID_ n = 0; n < g.num_nodes(); ++n)
+            {
+                cursor[n] = inv_offsets[n];
+            }
+            for (NodeID_ v = 0; v < g.num_nodes(); ++v)
+            {
+                for (SGOffset e = offsets[v]; e < offsets[v + 1]; ++e)
+                {
+                    const NodeID_ source = static_cast<NodeID_>(neighs[e]);
+                    inv_neighs[cursor[source]++] = cagraInverseArc(neighs[e], v);
                 }
             }
         }
