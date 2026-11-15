@@ -39,6 +39,7 @@
 #include <graph.h>
 #include <pvector.h>
 #include <timer.h>
+#include "source_ranges.h"
 
 // ============================================================================
 // GRAPH SLICING (CSR-Segmenting from Cagra paper)
@@ -265,32 +266,25 @@ MakeCagraPartitionedGraph(const CSRGraph<NodeID_, DestID_, invert> &g,
                           int p_n = 1, int p_m = 1, bool outDegree = false)
 {
     std::vector<CSRGraph<NodeID_, DestID_, invert>> partitions;
-    int p_num = p_n * p_m;
-    
-    if (p_num <= 0)
+    if (p_n <= 0 || p_m <= 0)
+        throw std::invalid_argument("CAGRA_SEGMENTS: factors must be positive");
+    if (g.num_nodes() < 0)
+        throw std::invalid_argument("CAGRA_SEGMENTS: negative vertex count");
+    const auto count = graphbrew::partition::CagraSourceRanges::Product(
+        static_cast<std::size_t>(p_n), static_cast<std::size_t>(p_m));
+    if (count > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+        throw std::overflow_error("CAGRA_SEGMENTS: CPU partition count exceeds int");
+    const graphbrew::partition::CagraSourceRanges ranges(
+        static_cast<std::size_t>(g.num_nodes()), count);
+    for (std::size_t i = 0; i < ranges.size(); ++i)
     {
-        throw std::invalid_argument(
-            "Number of partitions must be greater than 0");
-    }
-    
-    // Determine the number of nodes in each partition
-    NodeID_ total_nodes = g.num_nodes();
-    NodeID_ nodes_per_partition = total_nodes / p_num;
-    NodeID_ remaining_nodes = total_nodes % p_num;
-
-    NodeID_ startID = 0;
-    for (int i = 0; i < p_num; ++i)
-    {
-        NodeID_ stopID = startID + nodes_per_partition;
-        if (i < remaining_nodes)
-        {
-            stopID += 1; // Distribute remaining nodes
-        }
+        const auto range = ranges.at(i);
+        const auto startID = static_cast<NodeID_>(range.begin);
+        const auto stopID = static_cast<NodeID_>(range.begin + range.count);
         // Create a partition using graphSlicer
         CSRGraph<NodeID_, DestID_, invert> partition =
             graphSlicer<NodeID_, DestID_, invert>(g, startID, stopID, outDegree);
         partitions.emplace_back(std::move(partition));
-        startID = stopID;
     }
 
     return partitions;

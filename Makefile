@@ -122,7 +122,7 @@ GAS_KERNELS = cc_gas pr_gas sssp_gas
 GAS_KERNELS_BIN = $(addprefix $(BIN_DIR)/,$(GAS_KERNELS))
 SUITE = $(KERNELS_BIN) $(DENSE_EDGE_KERNELS_BIN) $(FRONTIER_EDGE_KERNELS_BIN) $(IRREGULAR_EDGE_KERNELS_BIN) $(GAS_KERNELS_BIN) $(BIN_DIR)/converter $(BIN_DIR)/graph_shard_export \
 	$(BIN_DIR)/ownership_analysis $(BIN_DIR)/edge_view_benchmark
-UNIT_TESTS = test_graph_partition test_partition_traffic test_shard_manifest \
+UNIT_TESTS = test_cagra_source_ranges test_graph_partition test_partition_traffic test_shard_manifest \
 	test_shard_stream test_ownership_analysis test_edge_primitives \
 	test_gas_executor test_relabel_weights test_reorder_weights test_verification_verdict test_graphbrew_config \
 	test_large_edge_indices test_refine_two_swap \
