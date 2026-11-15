@@ -16,6 +16,7 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <tuple>
@@ -282,8 +283,48 @@ int main()
         try { MakeCagraPartitionRange(g, NodeID(3), NodeID(3), false); } catch (const std::invalid_argument &) { r4 = true; }
         Require(r4, "empty range accepted");
     }
+    // Named boundaries (REV2 Y0535 P2): a window at or above N never binds,
+    // so SIZE_MAX, 2N, N+1 and N give the same bounds (no size_t wrap), and
+    // the type-2 driver refuses non-positive or overflowing p_n * p_m.
+    std::size_t boundary = 0;
+    for (std::size_t n : {std::size_t{1}, std::size_t{2}, std::size_t{7}, std::size_t{9}})
+        for (bool directed : {true, false})
+        {
+            const Graph g = Build(n, RandomArcs(n, 3 * n, 91 + n, true), directed);
+            for (bool out : {false, true})
+            {
+                if (!directed && !out)
+                    continue;
+                for (std::size_t s = 1; s <= n; ++s)
+                {
+                    const auto at_n = CagraEdgeBalancedBounds(g, int(s), out, n);
+                    for (std::size_t window : {n + 1, 2 * n, std::numeric_limits<std::size_t>::max(),
+                                               std::numeric_limits<std::size_t>::max() - 1})
+                    {
+                        Require(CagraEdgeBalancedBounds(g, int(s), out, window) == at_n,
+                                "window " + std::to_string(window) + " differs from window N at n" +
+                                std::to_string(n) + " S" + std::to_string(s));
+                        ++boundary;
+                    }
+                }
+            }
+        }
+    {
+        const Graph g = Build(9, RandomArcs(9, 27, 5, false), true);
+        const int big = std::numeric_limits<int>::max();
+        for (const auto &[p_n, p_m] : std::vector<std::pair<int, int>>{{0, 1}, {1, 0}, {-1, 2}, {2, -1},
+                                                                      {big, 2}, {2, big}, {big / 2 + 1, 2}})
+        {
+            bool refused = false;
+            try { MakeCagraEdgeBalancedPartitionedGraph(g, p_n, p_m, false); }
+            catch (const std::invalid_argument &) { refused = true; }
+            Require(refused, "type-2 driver accepted p_n=" + std::to_string(p_n) + " p_m=" + std::to_string(p_m));
+            ++boundary;
+        }
+    }
     CheckBuilderType2();
     Require(feasible > 0 && refused > 0, "brute-force sweep must contain both outcomes");
-    std::cout << "test_cagra_edge_balanced: PASS feasible=" << feasible << " refused=" << refused << '\n';
+    std::cout << "test_cagra_edge_balanced: PASS feasible=" << feasible << " refused=" << refused
+              << " boundary=" << boundary << '\n';
     return 0;
 }

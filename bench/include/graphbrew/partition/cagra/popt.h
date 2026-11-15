@@ -33,6 +33,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <parallel/algorithm>
 #include <set>
 #include <stdexcept>
@@ -394,7 +395,10 @@ CagraEdgeBalancedBounds(const CSRGraph<NodeID_, DestID_, invert> &g,
             "Cagra edge-balanced: S=" + std::to_string(parts) +
             " exceeds the graph's " + std::to_string(n) + " vertices");
     }
-    const std::size_t least = (n + window - 1) / window;
+    // A window wider than the graph never binds; clamping first keeps every
+    // later sum (least feasible S, range ends) free of size_t wrap-around.
+    const std::size_t span = std::min(window, n);
+    const std::size_t least = n / span + (n % span != 0 ? 1 : 0);
     if (least > parts)
     {
         throw std::invalid_argument(
@@ -414,7 +418,7 @@ CagraEdgeBalancedBounds(const CSRGraph<NodeID_, DestID_, invert> &g,
         heaviest = std::max(heaviest, weight);
         prefix[v + 1] = prefix[v] + weight;
     }
-    // Greedy cover with every range's weight <= cap and size <= window: the
+    // Greedy cover with every range's weight <= cap and size <= span: the
     // fewest ranges any such cover needs; 0 when one vertex exceeds cap.
     const auto cover = [&](std::uint64_t cap, std::vector<std::size_t> *cuts) {
         std::size_t ranges = 0;
@@ -422,7 +426,7 @@ CagraEdgeBalancedBounds(const CSRGraph<NodeID_, DestID_, invert> &g,
         if (cuts) cuts->assign(1, 0);
         while (start < n)
         {
-            const std::size_t last = std::min(n, start + window);
+            const std::size_t last = start + std::min(span, n - start);
             const auto limit = prefix[start] + cap;
             const std::size_t stop = static_cast<std::size_t>(
                 std::upper_bound(prefix.begin() + start + 1, prefix.begin() + last + 1, limit) -
@@ -449,6 +453,7 @@ CagraEdgeBalancedBounds(const CSRGraph<NodeID_, DestID_, invert> &g,
     {
         throw std::logic_error("Cagra edge-balanced cover failed at its own bottleneck");
     }
+    // Padding is O(S^2) in the worst case (S <= N); S is a kernel count.
     while (cuts.size() - 1 < parts)
     {
         std::size_t widest = 0;
@@ -483,6 +488,11 @@ std::vector<CSRGraph<NodeID_, DestID_, invert>>
 MakeCagraEdgeBalancedPartitionedGraph(const CSRGraph<NodeID_, DestID_, invert> &g,
                                       int p_n = 1, int p_m = 1, bool outDegree = false)
 {
+    if (p_n <= 0 || p_m <= 0 || p_n > std::numeric_limits<int>::max() / p_m)
+    {
+        throw std::invalid_argument(
+            "Cagra edge-balanced: partition counts must be positive with an int-sized product");
+    }
     const auto bounds = CagraEdgeBalancedBounds(
         g, p_n * p_m, outDegree, static_cast<std::size_t>(std::max<std::int64_t>(g.num_nodes(), 1)));
     std::vector<CSRGraph<NodeID_, DestID_, invert>> partitions;
