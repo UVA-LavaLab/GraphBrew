@@ -116,9 +116,10 @@ graphSlicer(const CSRGraph<NodeID_, DestID_, invert> &g,
             SGOffset write_pos = offsets[u];
             if (outDegree)
             {
-                for (NodeID_ v : g.out_neigh(u))
+                for (const DestID_ &v : g.out_neigh(u))
                 {
-                    if (v >= startID && v < stopID)
+                    const NodeID_ id = static_cast<NodeID_>(v);
+                    if (id >= startID && id < stopID)
                     {
                         neighs[write_pos++] = v;
                     }
@@ -126,9 +127,10 @@ graphSlicer(const CSRGraph<NodeID_, DestID_, invert> &g,
             }
             else
             {
-                for (NodeID_ v : g.in_neigh(u))
+                for (const DestID_ &v : g.in_neigh(u))
                 {
-                    if (v >= startID && v < stopID)
+                    const NodeID_ id = static_cast<NodeID_>(v);
+                    if (id >= startID && id < stopID)
                     {
                         neighs[write_pos++] = v;
                     }
@@ -166,14 +168,14 @@ graphSlicer(const CSRGraph<NodeID_, DestID_, invert> &g,
                 SGOffset write_pos = inv_offsets[u];
                 if (outDegree)
                 {
-                    for (NodeID_ v : g.in_neigh(u))
+                    for (const DestID_ &v : g.in_neigh(u))
                     {
                         inv_neighs[write_pos++] = v;
                     }
                 }
                 else
                 {
-                    for (NodeID_ v : g.out_neigh(u))
+                    for (const DestID_ &v : g.out_neigh(u))
                     {
                         inv_neighs[write_pos++] = v;
                     }
@@ -225,9 +227,10 @@ graphSlicer(const CSRGraph<NodeID_, DestID_, invert> &g,
         for (NodeID_ u = 0; u < g.num_nodes(); ++u)
         {
             SGOffset write_pos = offsets[u];
-            for (NodeID_ v : g.out_neigh(u))
+            for (const DestID_ &v : g.out_neigh(u))
             {
-                if (v >= startID && v < stopID)
+                const NodeID_ id = static_cast<NodeID_>(v);
+                if (id >= startID && id < stopID)
                 {
                     neighs[write_pos++] = v;
                 }
